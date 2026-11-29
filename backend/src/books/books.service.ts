@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { CreateBookDto } from './dto/create-book.dto.js';
 import { UpdateBookDto } from './dto/update-book.dto.js';
 import { randomUUID } from 'crypto';
@@ -9,6 +9,16 @@ export class BooksService {
   private books: Book[] = [];
 
   create(dto: CreateBookDto): Book {
+    const exists = this.books.some(
+      (b) =>
+        b.title.trim().toLowerCase() === dto.title.trim().toLowerCase() &&
+        b.author.trim().toLowerCase() === dto.author.trim().toLowerCase(),
+    );
+    if (exists) {
+      throw new ConflictException(
+        `Buku "${dto.title}" oleh ${dto.author} sudah ada`,
+      );
+    }
     const book: Book = {
       id: randomUUID(),
       title: dto.title,
@@ -27,7 +37,7 @@ export class BooksService {
   findOne(id: string): Book {
     const book = this.books.find((b) => b.id === id);
     if (!book) {
-      throw new NotFoundException(`Book with ID ${id} not found`);
+      throw new NotFoundException(`Buku ${id} tidak ditemukan`);
     }
     return book;
   }
