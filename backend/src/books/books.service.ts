@@ -3,56 +3,78 @@ import { CreateBookDto } from './dto/create-book.dto.js';
 import { UpdateBookDto } from './dto/update-book.dto.js';
 import { randomUUID } from 'crypto';
 import { Book } from './entities/book.entity.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class BooksService {
-  private books: Book[] = [];
+  constructor(private readonly prisma: PrismaService) {}
 
-  create(dto: CreateBookDto): Book {
-    const exists = this.books.some(
-      (b) =>
-        b.title.trim().toLowerCase() === dto.title.trim().toLowerCase() &&
-        b.author.trim().toLowerCase() === dto.author.trim().toLowerCase(),
-    );
-    if (exists) {
+  async create(dto: CreateBookDto) {
+    const exists = this.prisma.book.findFirst({
+      where: {
+        title: {
+          equals: dto.title.trim().toLowerCase(),
+        },
+        author: {
+          equals: dto.author.trim().toLowerCase(),
+        },
+      },
+    });
+    if (await exists) {
       throw new ConflictException(
         `Buku "${dto.title}" oleh ${dto.author} sudah ada`,
       );
     }
-    const book: Book = {
-      id: randomUUID(),
-      title: dto.title,
-      author: dto.author,
-      year: dto.year,
-      available: dto.available ?? true
-    };
-    this.books.push(book);
-    return book;
+    return this.prisma.book.create({
+      data: {
+        title: dto.title.trim(),
+        author: dto.author.trim(),
+        year: dto.year,
+        available: dto.available ?? true,
+      },
+    });
   }
 
   findAll() {
-    return this.books;
+    return this.prisma.book.findMany();
   }
 
-  findOne(id: string): Book {
-    const book = this.books.find((b) => b.id === id);
+  async findOne(id: string) {
+    const book = await this.prisma.book.findUnique({ where: { id } });
     if (!book) {
       throw new NotFoundException(`Buku ${id} tidak ditemukan`);
     }
     return book;
   }
 
-  update(id: string, dto: UpdateBookDto): Book {
-    const book = this.findOne(id);
-    if (dto.title !== undefined) book.title = dto.title;
-    if (dto.author !== undefined) book.author = dto.author;
-    if (dto.year !== undefined) book.year = dto.year;
-    if (dto.available !== undefined) book.available = dto.available;
-    return book;
+  async update(id: string, dto: UpdateBookDto) {
+    try {
+      return await this.prisma.book.update({
+        where: { id },
+        data: dto,
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        throw new NotFoundException(`Buku ${id} tidak ditemukan`);
+      }
+      throw error;
+    }
   }
-
-  remove(id: string): void {
-    const book = this.findOne(id);
-    this.books = this.books.filter((b) => b.id !== book.id);
+  async remove(id: string) {
+    try {
+      await this.prisma.book.delete({ where: { id } });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2025'
+      ) {
+        throw new NotFoundException(`Buku ${id} tidak ditemukan`);
+      }
+      throw error;
+    }
   }
 }
